@@ -294,11 +294,12 @@ class OperatorSetup:
         self.ui.header("승인 방식")
         cur = self.s.get("human_via") or APPROVAL_CHOICES[0]
         default = 1 if cur == APPROVAL_CHOICES[1] else 0
-        self.ui.info("데스크톱 앱에서 친 명령은 같은 컴퓨터의 다른 프로그램이 흉내 낼 수 있습니다.",
-                     "실제 계정을 연결한다면 휴대폰 메신저에서만 받는 쪽이 안전합니다.")
+        limits = ("기본 로컬 모드의 승인 훅은 실수 방지용이며 시스템 전체 격리가 아닙니다.",
+                  "브라우저·컴퓨터 조작은 승인 훅의 보호 범위 밖입니다.",
+                  "실계정을 연결한다면 메신저 전용 승인과 격리 등급 2(Docker)를 함께 권장합니다.")
+        self.ui.info("데스크톱 앱에서 친 명령은 같은 컴퓨터의 다른 프로그램이 흉내 낼 수 있습니다.", *limits)
         n = self.ui.choose("사람의 결정(/ok, /advance)을 어디서 받을까요?", APPROVAL_LABELS, default,
-                           description="데스크톱 앱에서 친 명령은 같은 컴퓨터의 다른 프로그램이 흉내 낼 수 있습니다. "
-                                       "실제 계정을 연결한다면 휴대폰 메신저에서만 받는 쪽이 안전합니다.")
+                           description=" ".join(limits))
         self.s["human_via"] = list(APPROVAL_CHOICES[n])
         self.save()
         self.summary["승인 방식"] = ("메신저만" if n == 1 else "데스크톱 앱과 메신저") + " (새 프로젝트부터)"

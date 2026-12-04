@@ -22,13 +22,13 @@ Claude Code, Codex CLI, Cursor, Gemini CLI and other tools that read the Agent S
 "AI employee" products are compelling because they don't stop at *building* something: they help you decide what to build,
 then keep *running* it. What makes them safe is not the model but the machinery around it: stages, approvals,
 checkpoints, validation. Most agent plugins only *ask* the model to "get confirmation first" and assume the product
-already exists. jangin gives the agent a lifecycle to follow and turns the requests into rules it cannot get around:
+already exists. jangin gives the agent a lifecycle to follow and uses supported tool hooks and an approval queue to prevent accidental outbound actions. The default local mode is not a sandbox:
 
 | Without jangin | With jangin |
 |---|---|
 | Every session assumes a finished product and starts writing posts | The project has a recorded **stage** (discover → validate → build → operate → learn); the agent does the work of that stage, and only you move it on |
 | "Ask before posting" in a prompt (usually followed) | Posting, emailing, deploying, paying and deleting are **blocked by a hook** and routed to an approval queue |
-| The agent holds your API tokens | By default, **sending happens in your own process** the moment you approve; tokens live in the macOS Keychain and the agent is blocked from reading them |
+| The agent holds your API tokens | By default, **sending happens in your own process** the moment you approve; tokens live in the macOS Keychain and the hook blocks covered secret-read paths |
 | "It's done" | Milestones only complete when their test command actually passes; stage documents and drafts are validated before they count |
 | The agent re-reads the chat to guess where it was | Every step is checkpointed; a new session resumes at the exact step |
 
@@ -52,7 +52,7 @@ It is designed for solo founders and indie developers: small enough to read in o
 ```
 
 Stage moves and approvals only work from an interactive terminal (or a Telegram chat / one-time web link that you started),
-so the agent's own shell tool can never approve or advance anything.
+so ordinary agent calls fail. Local hooks and terminal checks do not cover every path. Read the safety model before connecting real accounts.
 
 ## Features
 
@@ -89,7 +89,7 @@ sh jangin/skills/jangin/install.sh
 sh jangin/skills/jangin/install.sh --print-hooks   # hook snippets for Claude Code / Codex / Cursor / Gemini CLI / Hermes
 ```
 
-Without a hook the skill still works, but blocking becomes an instruction instead of a guarantee.
+Without a hook, the skill still works, but blocking is only an instruction. Even with a hook, browser and computer-use tools outside its coverage are not protected. For real accounts, see [Hermes isolation tier 2](docs/hermes-design.md).
 
 **2. Turn it on for one project**
 
@@ -183,7 +183,7 @@ jangin's `/ok`. Projects made with `/idea` refuse terminal approvals; to accept 
 
 ## Safety model
 
-**Enforced** (by the hook and by `op` itself):
+**Checks applied by supported, connected hooks and `op`** (not system-wide isolation):
 
 - Outbound and irreversible commands are blocked: social API posts, mail, `curl` POST/PUT/DELETE to remote hosts, `git push`
   (including `git -C … push`), `vercel/netlify/wrangler/fly deploy`, `npm publish`, Stripe charges, domain purchases,
@@ -192,7 +192,7 @@ jangin's `/ok`. Projects made with `/idea` refuse terminal approvals; to accept 
   Writing to them with an edit tool or with `mv`/`cp`/`>`/`sed -i`/a Python one-liner is blocked. Reads are allowed.
 - Approving, rejecting, moving stages, storing secrets, connecting accounts and starting the approval servers need a human
   decision route (an *authority*): an interactive terminal on the CLI, or the Hermes plugin receiving a command you typed
-  (`/approve`). The route is recorded on the ticket (`decided_by`) and in the stage history (`by`). No environment variable
+  (`/ok`). The route is recorded on the ticket (`decided_by`) and in the stage history (`by`). No environment variable
   turns an agent into a human.
 - In the default human send mode, the agent cannot run `op send` at all; the approved action runs in your process.
   In agent mode, `op send` runs only the action recorded on the approved ticket.
@@ -214,6 +214,10 @@ jangin's `/ok`. Projects made with `/idea` refuse terminal approvals; to accept 
 - The agent chooses its milestone test commands; you see them when you advance from the build stage, so read them.
 - Telegram cards include the draft text, which passes through Telegram's servers (`--titles-only` avoids that).
   `op serve --lan` is plain HTTP on your local network.
+
+## Validation evidence
+
+Record verified facts and sources separately from untested assumptions and the next experiment. An unconfirmed demand status blocks a go decision from advancing to build. The checker verifies structure, not the truth of the evidence. [Example](skills/jangin/references/stages.md)
 
 ## Limits
 

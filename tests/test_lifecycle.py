@@ -103,10 +103,15 @@ DISCOVER = """# 발견
 """
 
 
-def validate_doc(decision):
+def validate_doc(decision, demand='확인'):
     return f"""# 검증
 ## 근거
 https://a.example.com 수수료 불만. https://b.example.com 커뮤니티 글. https://c.example.com 경쟁사 월 2만 원.
+수요 근거: {demand}
+## 미확인 가정
+사장님이 이 제안에 월 1만 원을 낼지는 아직 모른다.
+## 다음 실험
+사장님 세 명에게 가격표를 보여 주고 유료 시험 신청 수를 센다.
 ## 결정
 단순하고 수수료가 없으면 차별점이 된다.
 결정: {decision}
@@ -148,6 +153,31 @@ class StageTests(Base):
         self.write('.operator/stages/validate.md', validate_doc('진행'))
         self.op('stage', 'advance', human=True)
         self.assertIn('만들기 (build)', self.op('stage').stdout)
+
+    def test_validate_rejects_legacy_go_without_evidence_review(self):
+        self.op('stage', 'set', 'validate', human=True)
+        text = validate_doc('진행').split('수요 근거:')[0] + '## 결정\n만들기를 시작한다.\n결정: 진행\n'
+        self.write('.operator/stages/validate.md', text)
+        self.assertEqual(self.op('stage', 'check').returncode, 1)
+
+    def test_validate_unverified_demand_blocks_go_but_allows_revise(self):
+        self.op('stage', 'set', 'validate', human=True)
+        self.write('.operator/stages/validate.md', validate_doc('진행', '미확인'))
+        result = self.op('stage', 'advance', human=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('다음 실험', result.stdout + result.stderr)
+        self.assertIn('검증 (validate)', self.op('stage').stdout)
+        self.write('.operator/stages/validate.md', validate_doc('수정', '미확인'))
+        self.assertEqual(self.op('stage', 'advance', human=True).returncode, 0)
+
+    def test_validate_ignores_links_outside_evidence_and_conflicting_decisions(self):
+        self.op('stage', 'set', 'validate', human=True)
+        doc = validate_doc('진행')
+        doc = doc.replace('https://c.example.com ', '').replace('사장님이 이 제안', 'https://c.example.com 사장님이 이 제안')
+        self.write('.operator/stages/validate.md', doc)
+        self.assertEqual(self.op('stage', 'check').returncode, 1)
+        self.write('.operator/stages/validate.md', validate_doc('진행') + '결정: 중단\n')
+        self.assertEqual(self.op('stage', 'check').returncode, 1)
 
     def test_build_milestones_must_really_pass(self):
         self.op('stage', 'set', 'build', human=True)
