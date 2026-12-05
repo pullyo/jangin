@@ -109,6 +109,20 @@ class PluginTests(unittest.TestCase):
         self.assertIn('권한이 없습니다', strict.run('advance', '', platform='telegram', user_id='7', from_messenger=True))
         self.assertIn('발견 → 검증', strict.run('advance', '', platform='telegram', user_id='42', from_messenger=True))
 
+    def test_setup_with_an_unbalanced_quote_answers_instead_of_raising(self):
+        # 이슈 #2: /setup folder /Users/O'Brien/projects 에서 shlex.split 의 ValueError 가 run() 을 빠져나가
+        # 명령이 오류로 튀고 폴더 설정도 저장되지 않았다.
+        quoted = Path(tempfile.gettempdir()) / "jangin-O'Brien-projects"   # 경로 낱말 안에 따옴표 글자가 있다
+        out = self.plugin.run('setup', f'folder {quoted}')
+        self.assertIn(str(quoted), out)
+        self.assertEqual(self.plugin.settings()['folder'], str(quoted))
+        self.assertIn('없습니다', self.plugin.run('setup', "use O'Brien"))
+        # 인자를 감싸다 만 따옴표는 엉뚱한 폴더를 저장하지 않고 고치는 방법을 알려 준다
+        out = self.plugin.run('setup', '"unclosed')
+        self.assertIn('따옴표가 닫히지 않았습니다', out)
+        self.assertIn('따옴표로 감싸', out)
+        self.assertEqual(self.plugin.settings()['folder'], str(quoted))
+
     def test_plugin_hook_knows_the_session_folder(self):
         # The shell hook only sees the gateway's folder; the plugin hook gets the session cwd from Hermes.
         self.assertIn('승인 게이트', self.plugin.guard('terminal', {'command': 'wrangler deploy'}, str(self.project)))

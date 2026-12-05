@@ -204,7 +204,7 @@ class Plugin:
 
     def cmd_setup(self, args, auth):
         s = self.settings()
-        parts = shlex.split(args) if args else []
+        parts = _split_args(args)
         if parts[:1] == ["folder"] and len(parts) == 2:
             s["folder"] = os.path.abspath(os.path.expanduser(parts[1]))
             self.save(s)
@@ -267,6 +267,24 @@ class Plugin:
         if self._secrets is None or reload:
             self._secrets = op.channel_env()
         return self._secrets
+
+
+def _split_args(args):
+    """명령 인자를 나눈다. 따옴표로 묶은 공백은 한 인자로 유지한다.
+    따옴표가 닫히지 않은 입력(예: `/setup folder /Users/O'Brien/projects`)에 shlex 는 ValueError 를 던지는데,
+    여기서 그대로 두면 run() 의 except 에 걸리지 않아 명령 하나가 통째로 오류로 튀고 설정도 저장되지 않는다.
+    그래서 그때는 따옴표를 글자 그대로 둔 채 공백으로만 나눈다 — 경로 낱말 안에 따옴표 글자가 든 사람은
+    그 경로를 그대로 쓰고, 인자를 감싸다 만 사람은 어떻게 고칠지 안내를 받는다."""
+    if not args:
+        return []
+    try:
+        return shlex.split(args)
+    except ValueError:
+        parts = args.split()
+        if any(p[:1] in ("\"", "'") or p[-1:] in ("\"", "'") for p in parts):
+            raise op.OpError(f"따옴표가 닫히지 않았습니다: {args}\n"
+                             "공백이 든 경로는 \"/my folder\" 처럼 양쪽을 따옴표로 감싸 주세요.")
+        return parts
 
 
 def _stage_name(word):
