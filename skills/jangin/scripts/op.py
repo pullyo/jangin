@@ -844,7 +844,8 @@ STAGES = {
                  "sections": [("문제", "problem"), ("고객", "customer"), ("제안", "offer"), ("성공 지표", "success metric")]},
     "validate": {"goal": "만들 가치가 있는지 판단한다", "types": ["research", "other"],
                  "steps": ["research", "decide", "check", "report"],
-                 "sections": [("근거", "evidence"), ("결정", "decision")]},
+                 "sections": [("근거", "evidence"), ("미확인 가정", "assumptions"),
+                              ("다음 실험", "next experiment"), ("결정", "decision")]},
     "build": {"goal": "첫 버전을 실제로 동작하게 만든다", "types": ["site", "research", "other"],
               "steps": ["milestone", "test", "report"], "sections": [("범위", "scope")]},
     "operate": {"goal": "사람들에게 알리고 매일 굴린다", "types": None, "steps": None, "sections": []},
@@ -872,10 +873,20 @@ STAGE_TEMPLATES = {
     "validate": """# 검증
 
 ## 근거
-<!-- 비슷한 서비스와 가격, 사람들이 실제로 불평하는 글, 고객이 모이는 곳. 출처 URL 3개 이상. -->
+<!-- 확인한 사실과 출처 URL 3개 이상. 고객이 쓰는 대안과 실제 고객 반응을 구분한다.
+     경쟁 서비스가 있다는 사실만으로 이 제안의 수요를 확인했다고 쓰지 않는다.
+     아래 줄을 수요 근거: 확인 또는 수요 근거: 미확인으로 채운다. -->
+수요 근거:
+
+## 미확인 가정
+<!-- 실제 고객 행동, 가격, 전환율 등 아직 확인하지 않은 주장과 추정을 적는다. -->
+
+## 다음 실험
+<!-- 가장 위험한 가정을 적은 비용으로 확인할 방법과 통과 기준을 적는다. -->
 
 ## 결정
-<!-- 이유를 적고, 아래 형식의 한 줄을 남긴다. 진행 → 만들기, 수정 → 발견으로 돌아감, 중단 → 멈춤. -->
+<!-- 진행은 수요 근거가 확인됐을 때만. 미확인이면 다음 실험을 제안하고 수정 또는 중단을 권한다.
+     진행 → 만들기, 수정 → 발견으로 돌아감, 중단 → 멈춤. 실제 단계 이동은 사람이 결정한다. -->
 결정:
 """,
     "build": """# 만들기
@@ -898,7 +909,8 @@ STAGE_TEMPLATES = {
 다음 단계:
 """,
 }
-_DECISION = re.compile(r"^\s*(?:결정|decision)\s*[:：]\s*(진행|수정|중단|go|revise|stop)\b", re.I | re.M)
+_DECISION = re.compile(r"^[ \t]*(?:결정|decision)[ \t]*[:：][ \t]*(진행|수정|중단|go|revise|stop)[ \t]*$", re.I | re.M)
+_DEMAND_EVIDENCE = re.compile(r"^[ \t]*(?:수요 근거|demand evidence)[ \t]*[:：][ \t]*(확인|미확인|confirmed|unconfirmed)[ \t]*$", re.I | re.M)
 _NEXT = re.compile(r"^\s*(?:다음\s*단계|next\s*stage)\s*[:：]\s*(운영|만들기|발견|operate|build|discover)\b", re.I | re.M)
 _TARGET = {"진행": "build", "go": "build", "수정": "discover", "revise": "discover", "중단": None, "stop": None,
            "운영": "operate", "operate": "operate", "만들기": "build", "build": "build", "발견": "discover", "discover": "discover"}
@@ -1001,13 +1013,23 @@ def stage_checks(od, name, cfg):
             found = [p for p in cfg["verify"]["placeholders"] if re.search(safe_regex(p), clean, flags=re.I)]
         checks.append(("빈칸 표시 없음", not found, ", ".join(found) if found else "ok"))
     if name == "validate":
-        urls = set(re.findall(r"https?://[^\s)\]>\"']+", clean))
+        evidence = secs.get("근거", secs.get("evidence", ""))
+        decision_section = secs.get("결정", secs.get("decision", ""))
+        urls = set(re.findall(r"https?://[^\s)\]>\"']+", evidence))
         need = cfg["verify"]["research"]["min_sources"]
-        checks.append((f"출처 {need}개 이상", len(urls) >= need, f"{len(urls)}개"))
-        m = _DECISION.search(clean)
-        checks.append(("결정 한 줄 (결정: 진행|수정|중단)", bool(m), m.group(1) if m else "없음"))
-        target = _TARGET[m.group(1).lower()] if m else None
-        if m and target is None:
+        checks.append((f"근거 섹션 출처 {need}개 이상", len(urls) >= need, f"{len(urls)}개"))
+        demand_lines = _DEMAND_EVIDENCE.findall(evidence)
+        demand = demand_lines[0].lower() if len(demand_lines) == 1 else None
+        checks.append(("수요 근거 한 줄 (수요 근거: 확인|미확인)", bool(demand), demand or "없거나 여러 줄"))
+        decisions = _DECISION.findall(decision_section)
+        decision = decisions[0].lower() if len(decisions) == 1 else None
+        checks.append(("결정 한 줄 (결정: 진행|수정|중단)", bool(decision), decision or "없거나 여러 줄"))
+        target = _TARGET[decision] if decision else None
+        if target == "build":
+            demand_confirmed = demand in ("확인", "confirmed")
+            checks.append(("진행 권고에는 확인한 수요 근거가 필요", demand_confirmed,
+                           "확인으로 기록됨" if demand_confirmed else "다음 실험을 제안하고 수정 또는 중단을 선택한다"))
+        if decision and target is None:
             checks.append(("결정이 중단이 아님", False, "중단이면 다음 단계로 가지 않는다. 다시 해 보려면 결정을 바꾸거나 사람이 `op stage back --to discover`"))
     elif name == "build":
         ms = load_milestones(od)

@@ -120,6 +120,8 @@ class WizardTests(unittest.TestCase):
         for h in ('◆ jangin 플러그인', '◆ 프로젝트 폴더', '◆ 승인 방식', '◆ 메신저 승인', '◆ 두 번째 잠금 (셸 훅)', '◆ Jangin 설정 완료'):
             self.assertIn(h, self.ui.out)
         self.assertTrue(any('☤ Jangin Setup' in l for l in self.ui.out))
+        self.assertTrue(any('시스템 전체 격리가 아닙니다' in l for l in self.ui.out))
+        self.assertTrue(any('격리 등급 2' in l for l in self.ui.out))
 
     def test_strict_mode_opens_messenger_setup_and_narrows_operator_users(self):
         fake = FakeHermes()
